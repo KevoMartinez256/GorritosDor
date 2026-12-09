@@ -54,7 +54,7 @@ export default function Control({ categories }: { categories: Category[] }) {
     finally { setBusy(false) }
   }
   function scene(mode: ShowMode, newSnapshot = false) { void command({ action: 'scene', mode, categoryId: category.id, newSnapshot }) }
-  async function upload(file: File, target: 'idle' | 'category') {
+  async function upload(file: File, target: 'idle' | 'category' | 'thanks' | 'commercial', commercialId?: string) {
     const categoryId = category.id
     setBusy(true)
     setMessage('Subiendo video… Mantén esta página abierta.')
@@ -66,7 +66,10 @@ export default function Control({ categories }: { categories: Category[] }) {
       const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } })
       const { error } = await db.storage.from('awards-media').uploadToSignedUrl(data.path, data.token, file, { contentType: file.type })
       if (error) throw new Error('La carga falló. Reintenta o pega un enlace HTTPS directo.')
-      setConfig(current => target === 'idle' ? { ...current, idle: data.url } : { ...current, videos: { ...current.videos, [categoryId]: data.url } })
+      setConfig(current => target === 'idle' ? { ...current, idle: data.url }
+        : target === 'commercial' ? { ...current, commercials: current.commercials?.map(c => c.id === commercialId ? { ...c, url: data.url } : c) }
+        : target === 'thanks' ? { ...current, thanks: { ...current.thanks, [categoryId]: data.url } }
+        : { ...current, videos: { ...current.videos, [categoryId]: data.url } })
       setMessage('Video cargado. Pulsa «Guardar videos» para usarlo en la presentación.')
     } catch (e) { setMessage(e instanceof Error ? e.message : 'No se pudo subir el video') }
     finally { setBusy(false) }
@@ -79,7 +82,7 @@ export default function Control({ categories }: { categories: Category[] }) {
       <label>Volumen en OBS · {volume}%<input type="range" min="0" max="100" step="1" value={volume} disabled={busy || !state} onChange={e => setVolume(Number(e.target.value))} /></label>
       <button className="admin-button" disabled={busy || !state || volume === (state.config.volume ?? 100)} onClick={() => void command({ action: 'audio', volume, muted: state?.config.muted ?? false })}>Aplicar volumen</button>
       <button className="admin-button" aria-pressed={state?.config.muted ?? false} disabled={busy || !state} onClick={() => void command({ action: 'audio', volume, muted: !(state?.config.muted ?? false) })}>{state?.config.muted ? 'Activar sonido' : 'Silenciar video'}</button>
-      <p>El audio se aplica al idle y a los nominados. La vista previa está silenciada.</p>
+      <p>El audio se aplica a todos los videos, incluidos agradecimientos y comerciales. La vista previa está silenciada.</p>
       <p>La selección prepara la categoría. Los botones la muestran en OBS.</p>
       <button className="admin-button" disabled={busy || !state} onClick={() => scene('idle')}>01 · Idle / espera</button>
       <button className="admin-button" disabled={busy || !state} onClick={() => scene('category')}>02 · Mostrar categoría</button>
@@ -88,6 +91,7 @@ export default function Control({ categories }: { categories: Category[] }) {
       <button className="admin-button primary" disabled={busy || !state} onClick={() => scene('results')}>04 · Mostrar porcentajes</button>
       <label style={{ display: 'flex', gap: 10, alignItems: 'center' }}><input style={{ width: 'auto' }} type="checkbox" checked={winnerConfirmed} onChange={e => setWinnerConfirmed(e.target.checked)} />Listo para revelar {category.name}</label>
       <button className="admin-button primary" disabled={busy || !state || !winnerConfirmed} onClick={() => scene('winner')}>05 · Revelar ganador</button>
+      <button className="admin-button" disabled={busy || dirty || !state?.config.thanks?.[category.id]} onClick={() => void command({ action: 'scene', mode: 'video', mediaKind: 'thanks', categoryId: category.id })}>06 · Reproducir agradecimiento</button>
       <p>Mostrar porcentajes prepara las barras en 0 %. Revelar ganador inicia 8 segundos de suspenso y termina con los porcentajes reales del mismo corte. Con la votación abierta se indica líder provisional. Los empates se muestran juntos.</p>
       <button className="admin-button" disabled={busy || !state} onClick={() => { if (confirm('¿Tomar un nuevo corte y preparar las barras en 0 % en OBS?')) scene('results', true) }}>Tomar nuevo corte y preparar porcentajes</button>
       <button className="admin-button" disabled={busy} onClick={() => { if (!dirty || confirm('¿Descartar los enlaces sin guardar y actualizar el control?')) void refresh().then(() => setMessage('Control actualizado.')).catch(e => setMessage(e.message)) }}>Actualizar control</button>
@@ -105,6 +109,22 @@ export default function Control({ categories }: { categories: Category[] }) {
     <section className="admin-panel studio-settings" style={{ marginTop: 24 }}><h2>Videos de la premiación</h2><p>Sube MP4 o WebM de hasta 50 MB, o pega un enlace de YouTube o la URL HTTPS directa del archivo. Para videos mayores puedes alojarlos externamente. Guarda antes de reproducir.</p>
       <label>Idle general<input disabled={busy} value={config.idle} placeholder="Enlace de YouTube o https://…/idle.mp4" onChange={e => setConfig({ ...config, idle: e.target.value })} /></label><input aria-label="Subir idle" type="file" accept="video/mp4,video/webm" disabled={busy} onChange={e => { const file = e.target.files?.[0]; if (file) void upload(file, 'idle'); e.target.value = '' }} />
       <label>Video de {category.name}<input disabled={busy} value={config.videos[category.id] ?? ''} placeholder="Enlace de YouTube o https://…/nominados.mp4" onChange={e => setConfig({ ...config, videos: { ...config.videos, [category.id]: e.target.value } })} /></label><input aria-label="Subir video de nominados" type="file" accept="video/mp4,video/webm" disabled={busy} onChange={e => { const file = e.target.files?.[0]; if (file) void upload(file, 'category'); e.target.value = '' }} />
+      <label>Agradecimiento de {category.name}<input disabled={busy} value={config.thanks?.[category.id] ?? ''} placeholder="Enlace de YouTube o https://…/agradecimiento.mp4" onChange={e => setConfig({ ...config, thanks: { ...config.thanks, [category.id]: e.target.value } })} /></label>
+      <input aria-label="Subir agradecimiento" type="file" accept="video/mp4,video/webm" disabled={busy} onChange={e => { const file = e.target.files?.[0]; if (file) void upload(file, 'thanks'); e.target.value = '' }} />
+      <p>Selecciona arriba la categoría del ganador ausente y guarda su video. Se reproduce únicamente al pulsar «Reproducir agradecimiento».</p>
+      <h2>Comerciales</h2>
+      <p>Añade los comerciales que necesites. Guarda los cambios antes de reproducir; al terminar regresan al idle.</p>
+      {(config.commercials ?? []).map((commercial, i) => <fieldset key={commercial.id} style={{ border: '1px solid #34545c', padding: 18, borderRadius: 12 }}>
+        <legend>Comercial {i + 1}</legend>
+        <label>Nombre<input disabled={busy} maxLength={120} value={commercial.name} onChange={e => setConfig({ ...config, commercials: config.commercials?.map(c => c.id === commercial.id ? { ...c, name: e.target.value } : c) })} /></label>
+        <label>Video<input disabled={busy} value={commercial.url} placeholder="Enlace de YouTube o https://…/comercial.mp4" onChange={e => setConfig({ ...config, commercials: config.commercials?.map(c => c.id === commercial.id ? { ...c, url: e.target.value } : c) })} /></label>
+        <input aria-label={`Subir video de ${commercial.name}`} type="file" accept="video/mp4,video/webm" disabled={busy} onChange={e => { const file = e.target.files?.[0]; if (file) void upload(file, 'commercial', commercial.id); e.target.value = '' }} />
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 12 }}>
+          <button className="admin-button primary" disabled={busy || dirty || !state?.config.commercials?.find(c => c.id === commercial.id)?.url} onClick={() => void command({ action: 'scene', mode: 'video', mediaKind: 'commercial', commercialId: commercial.id })}>Reproducir comercial</button>
+          <button className="admin-button" disabled={busy} onClick={() => { if (confirm(`¿Quitar ${commercial.name} de la lista?`)) setConfig({ ...config, commercials: config.commercials?.filter(c => c.id !== commercial.id) }) }}>Quitar de la lista</button>
+        </div>
+      </fieldset>)}
+      <button className="admin-button" disabled={busy || !state} onClick={() => setConfig({ ...config, commercials: [...(config.commercials ?? []), { id: crypto.randomUUID(), name: `Comercial ${(config.commercials?.length ?? 0) + 1}`, url: '' }] })}>+ Añadir comercial</button>
       <button className="admin-button primary" disabled={busy || !state || !dirty} onClick={() => void command({ action: 'config', config })}>Guardar videos{dirty ? ' · cambios pendientes' : ''}</button>
       <p>Videos configurados: {categories.filter(c => config.videos[c.id]).length} / {categories.length}. Si todavía no tienes idle, aparece la portada animada de los premios.</p>
     </section></>
