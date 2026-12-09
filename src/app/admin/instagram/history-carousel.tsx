@@ -19,7 +19,7 @@ const coverQuestions: Record<number, string> = {
   6: '¿Cuántos votos hacen historia?',
   8: '¿Quién acumula más nominaciones?',
 }
-const filenames = ['premiados-1-portada', 'premiados-2-dato', 'paradise-2-dato', 'paradise-1-portada', 'soyphirio-1-portada', 'soyphirio-2-dato', 'votos-1-portada', 'votos-2-dato', 'don-kevo-1-portada', 'don-kevo-2-dato']
+const filenames = ['premiados-1-portada', 'premiados-2-dato', 'paradise-2-dato', 'paradise-1-portada', 'soyphirio-1-portada', 'soyphirio-2-dato', 'votos-1-portada', 'votos-2-dato', 'don-kevo-1-portada', 'don-kevo-2-dato', 'gracias-por-votar']
 
 function loadImage(source: string): Promise<HTMLImageElement | null> {
   return new Promise(resolve => {
@@ -43,7 +43,7 @@ function portrait(context: CanvasRenderingContext2D, image: HTMLImageElement, x:
 }
 
 export default function HistoryCarousel({ categories, year }: { categories: Category[]; year: string }) {
-  const [slide, setSlide] = useState(0)
+  const [slide, setSlide] = useState(10)
   const [blur, setBlur] = useState(3)
   const [opacity, setOpacity] = useState(35)
   const [preview, setPreview] = useState('')
@@ -74,6 +74,7 @@ export default function HistoryCarousel({ categories, year }: { categories: Cate
             image('/nominees/2026/history/paradise4.png'),
           ]) : Promise.resolve([]),
         ])
+        const flags = slide === 10 ? await Promise.all(['mx', 'co', 've', 'ar', 'cl'].map(code => image(`/campaign/flags/${code}.png`))) : []
         if (cancelled) return
         const canvas = document.createElement('canvas')
         canvas.width = 1080
@@ -114,7 +115,38 @@ export default function HistoryCarousel({ categories, year }: { categories: Cate
         context.fillStyle = '#a9c7ca'
         text(context, `A W A R D S  /  ${year}`, 540, 153, 20)
 
-        if (coverQuestions[slide]) {
+        if (slide === 10) {
+          context.fillStyle = '#78d7d1'
+          text(context, 'VOTACIONES CERRADAS', 540, 270, 26)
+          context.fillStyle = '#eed5a0'
+          text(context, 'MUCHAS GRACIAS', 540, 390, 75, 960, true)
+          text(context, 'POR VOTAR', 540, 490, 92, 960, true)
+          context.fillStyle = '#f1f4ee'
+          text(context, 'Tu elección ya es parte de nuestra historia.', 540, 555, 28)
+          context.fillStyle = '#eed5a0'
+          text(context, 'Nos vemos el 12 de diciembre', 540, 655, 44, 960, true)
+          context.fillStyle = '#a9c7ca'
+          text(context, 'SÁBADO · 2026 · GALA EN VIVO', 540, 705, 25)
+          const times = [
+            ['México · CDMX', '19:00'], ['Colombia', '20:00'],
+            ['Venezuela', '21:00'], ['Argentina', '22:00'], ['Chile · Santiago', '22:00'],
+          ]
+          times.forEach(([country, time], i) => {
+            const y = 755 + i * 82
+            context.fillStyle = i === 0 ? '#214550' : '#12313bee'
+            context.beginPath(); context.roundRect(145, y, 790, 70, 14); context.fill()
+            if (flags[i]) context.drawImage(flags[i]!, 170, y + 13, 66, 44)
+            context.textAlign = 'left'
+            context.fillStyle = '#f1f4ee'
+            text(context, country, 260, y + 46, 29, 455)
+            context.textAlign = 'right'
+            context.fillStyle = '#eed5a0'
+            text(context, time, 900, y + 48, 38, 150, true)
+          })
+          context.textAlign = 'center'
+          context.fillStyle = '#eed5a0'
+          text(context, 'La comunidad eligió. Ahora toca celebrar.', 540, 1220, 29)
+        } else if (coverQuestions[slide]) {
           context.fillStyle = '#78d7d1'
           text(context, 'LAS VOTACIONES SIGUEN ABIERTAS', 540, 490, 27)
           context.fillStyle = '#eed5a0'
@@ -295,6 +327,7 @@ export default function HistoryCarousel({ categories, year }: { categories: Cate
 
   return <div className="studio-grid"><section className="admin-panel studio-settings">
     <label>Imagen del carrusel<select value={slide} onChange={event => setSlide(Number(event.target.value))}>
+      <optgroup label="Cierre de votaciones"><option value={10}>Gracias por votar · Horarios de la gala</option></optgroup>
       <optgroup label="Los más premiados">
         <option value={0}>1 · Portada — Los más premiados</option>
         <option value={1}>2 · Dato — Los más premiados</option>
