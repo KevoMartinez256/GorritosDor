@@ -1,3 +1,6 @@
+export const MAX_SHOW_VIDEO_MB = 500
+export const MAX_SHOW_VIDEO_BYTES = MAX_SHOW_VIDEO_MB * 1024 * 1024
+
 export function youtubeId(value: string): string | null {
   try {
     const url = new URL(value)

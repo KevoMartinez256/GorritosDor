@@ -1,9 +1,17 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { createClient } from '@supabase/supabase-js'
-import { checkVideoFile } from '@/lib/show-media'
+import { checkVideoFile, MAX_SHOW_VIDEO_BYTES, MAX_SHOW_VIDEO_MB } from '@/lib/show-media'
 import type { Category } from '@/lib/admin-types'
 import type { ShowConfig, ShowMode, ShowState } from '@/lib/show-types'
+
+type VideoTarget = 'idle' | 'category' | 'thanks' | 'commercial'
+type UploadStatus = {
+  field: string
+  file: string
+  phase: 'checking' | 'preparing' | 'uploading' | 'success' | 'error'
+  message: string
+}
 
 export default function Control({ categories }: { categories: Category[] }) {
   const [state, setState] = useState<ShowState | null>(null)
@@ -12,6 +20,7 @@ export default function Control({ categories }: { categories: Category[] }) {
   const [origin, setOrigin] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('Cargando el control…')
+  const [uploadStatus, setUploadStatus] = useState<UploadStatus | null>(null)
   const [rotateConfirmed, setRotateConfirmed] = useState(false)
   const [winnerConfirmed, setWinnerConfirmed] = useState(false)
   const [volume, setVolume] = useState(100)
@@ -24,6 +33,7 @@ export default function Control({ categories }: { categories: Category[] }) {
     if (!res.ok) throw new Error(data.error)
     setState(data)
     setConfig(data.config)
+    setUploadStatus(null)
     setVolume(data.config.volume ?? 100)
     return data as ShowState
   }
@@ -42,7 +52,10 @@ export default function Control({ categories }: { categories: Category[] }) {
         throw new Error(data.error)
       }
       setState(data)
-      if (body.action === 'config') setConfig(data.config)
+      if (body.action === 'config') {
+        setConfig(data.config)
+        setUploadStatus(null)
+      }
       if (body.action === 'audio') {
         setVolume(data.config.volume ?? 100)
         setConfig(current => ({ ...current, volume: data.config.volume, muted: data.config.muted }))
@@ -54,25 +67,68 @@ export default function Control({ categories }: { categories: Category[] }) {
     finally { setBusy(false) }
   }
   function scene(mode: ShowMode, newSnapshot = false) { void command({ action: 'scene', mode, categoryId: category.id, newSnapshot }) }
-  async function upload(file: File, target: 'idle' | 'category' | 'thanks' | 'commercial', commercialId?: string) {
+  function videoField(target: VideoTarget, commercialId?: string) {
+    if (target === 'idle') return target
+    return `${target}:${target === 'commercial' ? commercialId : category.id}`
+  }
+  async function upload(file: File, target: VideoTarget, commercialId?: string) {
+    if (busy || !state) return
     const categoryId = category.id
+    const field = videoField(target, commercialId)
+    const updateUpload = (phase: UploadStatus['phase'], message: string) => {
+      setUploadStatus({ field, file: file.name, phase, message })
+    }
     setBusy(true)
-    setMessage('Subiendo video… Mantén esta página abierta.')
+    updateUpload('checking', 'Comprobando el video…')
     try {
+      if (file.size > MAX_SHOW_VIDEO_BYTES) throw new Error(`El archivo supera el límite de ${MAX_SHOW_VIDEO_MB} MB del panel.`)
       await checkVideoFile(file)
-      const res = await fetch('/api/admin/show/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: file.type, size: file.size }) })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error)
+      updateUpload('preparing', 'Preparando la subida…')
+      const res = await fetch('/api/admin/show/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: file.type, size: file.size }), signal: AbortSignal.timeout(30_000) })
+      const data = await res.json().catch(() => null)
+      if (!res.ok || !data?.path || !data?.token || !data?.url) {
+        throw new Error(data?.error || 'El servidor no pudo preparar la subida. Vuelve a intentarlo.')
+      }
       const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } })
+      updateUpload('uploading', 'Subiendo a Storage… Mantén esta página abierta.')
       const { error } = await db.storage.from('awards-media').uploadToSignedUrl(data.path, data.token, file, { contentType: file.type })
-      if (error) throw new Error('La carga falló. Reintenta o pega un enlace HTTPS directo.')
+      if (error) {
+        if (/\b413\b|too large|size limit|maximum allowed size|entity too large/i.test(`${error.message} ${'statusCode' in error ? error.statusCode : ''}`)) {
+          throw new Error('El archivo supera el límite de Supabase Storage. Revisa el límite global y el del bucket awards-media.')
+        }
+        throw new Error(error.message)
+      }
       setConfig(current => target === 'idle' ? { ...current, idle: data.url }
         : target === 'commercial' ? { ...current, commercials: current.commercials?.map(c => c.id === commercialId ? { ...c, url: data.url } : c) }
         : target === 'thanks' ? { ...current, thanks: { ...current.thanks, [categoryId]: data.url } }
         : { ...current, videos: { ...current.videos, [categoryId]: data.url } })
-      setMessage('Video cargado. Pulsa «Guardar videos» para usarlo en la presentación.')
-    } catch (e) { setMessage(e instanceof Error ? e.message : 'No se pudo subir el video') }
+      updateUpload('success', 'Video subido. Pulsa «Guardar videos» para aplicarlo.')
+    } catch (e) {
+      const detail = e instanceof Error && e.name === 'TimeoutError'
+        ? 'El servidor tardó demasiado en responder. Inténtalo de nuevo.'
+        : e instanceof Error ? e.message : 'Inténtalo de nuevo.'
+      updateUpload('error', `No se pudo subir el video. ${detail}`)
+    }
     finally { setBusy(false) }
+  }
+  function videoInput(label: string, target: VideoTarget, commercialId?: string) {
+    const field = videoField(target, commercialId)
+    const current = uploadStatus?.field === field ? uploadStatus : null
+    const pending = current && ['checking', 'preparing', 'uploading'].includes(current.phase)
+    const statusId = `upload-status-${field}`
+    return <>
+      <input aria-label={label} aria-describedby={statusId} type="file" accept="video/mp4,video/webm" disabled={busy || !state} onChange={e => {
+        const file = e.currentTarget.files?.[0]
+        e.currentTarget.value = ''
+        if (file) void upload(file, target, commercialId)
+      }} />
+      <div id={statusId} role="status" aria-atomic="true">
+        {current && <p style={{ overflowWrap: 'anywhere', color: current.phase === 'error' ? '#ffb4a8' : undefined }}>
+          <strong>{current.file}</strong> · {current.message}
+        </p>}
+      </div>
+      {pending && <progress aria-label={current.message} style={{ width: '100%' }} />}
+    </>
   }
   if (!category) return <p>No hay categorías disponibles.</p>
   return <><p className="admin-eyebrow">04 / DIRECCIÓN DE LA GALA</p><h1>El escenario,<br /><em>a tu ritmo.</em></h1>
@@ -106,11 +162,13 @@ export default function Control({ categories }: { categories: Category[] }) {
       <p>Quien tenga el enlace podrá ver la escena proyectada. En un navegador normal puede ser necesario pulsar «Activar reproducción y audio».</p>
       <label><input type="checkbox" checked={rotateConfirmed} onChange={e => setRotateConfirmed(e.target.checked)} /> Quiero invalidar el enlace anterior</label><button className="admin-button" disabled={busy || !state || !rotateConfirmed} onClick={() => void command({ action: 'rotate' })}>Generar nuevo enlace</button>
     </section></div>
-    <section className="admin-panel studio-settings" style={{ marginTop: 24 }}><h2>Videos de la premiación</h2><p>Sube MP4 o WebM de hasta 50 MB, o pega un enlace de YouTube o la URL HTTPS directa del archivo. Para videos mayores puedes alojarlos externamente. Guarda antes de reproducir.</p>
-      <label>Idle general<input disabled={busy} value={config.idle} placeholder="Enlace de YouTube o https://…/idle.mp4" onChange={e => setConfig({ ...config, idle: e.target.value })} /></label><input aria-label="Subir idle" type="file" accept="video/mp4,video/webm" disabled={busy} onChange={e => { const file = e.target.files?.[0]; if (file) void upload(file, 'idle'); e.target.value = '' }} />
-      <label>Video de {category.name}<input disabled={busy} value={config.videos[category.id] ?? ''} placeholder="Enlace de YouTube o https://…/nominados.mp4" onChange={e => setConfig({ ...config, videos: { ...config.videos, [category.id]: e.target.value } })} /></label><input aria-label="Subir video de nominados" type="file" accept="video/mp4,video/webm" disabled={busy} onChange={e => { const file = e.target.files?.[0]; if (file) void upload(file, 'category'); e.target.value = '' }} />
+    <section className="admin-panel studio-settings" style={{ marginTop: 24 }}><h2>Videos de la premiación</h2><p>Sube MP4 o WebM de hasta {MAX_SHOW_VIDEO_MB} MB, según el límite de Storage. También puedes pegar un enlace de YouTube o una URL HTTPS directa.</p>
+      <label>Idle general<input disabled={busy} value={config.idle} placeholder="Enlace de YouTube o https://…/idle.mp4" onChange={e => setConfig({ ...config, idle: e.target.value })} /></label>
+      {videoInput('Subir idle', 'idle')}
+      <label>Video de {category.name}<input disabled={busy} value={config.videos[category.id] ?? ''} placeholder="Enlace de YouTube o https://…/nominados.mp4" onChange={e => setConfig({ ...config, videos: { ...config.videos, [category.id]: e.target.value } })} /></label>
+      {videoInput('Subir video de nominados', 'category')}
       <label>Agradecimiento de {category.name}<input disabled={busy} value={config.thanks?.[category.id] ?? ''} placeholder="Enlace de YouTube o https://…/agradecimiento.mp4" onChange={e => setConfig({ ...config, thanks: { ...config.thanks, [category.id]: e.target.value } })} /></label>
-      <input aria-label="Subir agradecimiento" type="file" accept="video/mp4,video/webm" disabled={busy} onChange={e => { const file = e.target.files?.[0]; if (file) void upload(file, 'thanks'); e.target.value = '' }} />
+      {videoInput('Subir agradecimiento', 'thanks')}
       <p>Selecciona arriba la categoría del ganador ausente y guarda su video. Se reproduce únicamente al pulsar «Reproducir agradecimiento».</p>
       <h2>Comerciales</h2>
       <p>Añade los comerciales que necesites. Guarda los cambios antes de reproducir; al terminar regresan al idle.</p>
@@ -118,7 +176,7 @@ export default function Control({ categories }: { categories: Category[] }) {
         <legend>Comercial {i + 1}</legend>
         <label>Nombre<input disabled={busy} maxLength={120} value={commercial.name} onChange={e => setConfig({ ...config, commercials: config.commercials?.map(c => c.id === commercial.id ? { ...c, name: e.target.value } : c) })} /></label>
         <label>Video<input disabled={busy} value={commercial.url} placeholder="Enlace de YouTube o https://…/comercial.mp4" onChange={e => setConfig({ ...config, commercials: config.commercials?.map(c => c.id === commercial.id ? { ...c, url: e.target.value } : c) })} /></label>
-        <input aria-label={`Subir video de ${commercial.name}`} type="file" accept="video/mp4,video/webm" disabled={busy} onChange={e => { const file = e.target.files?.[0]; if (file) void upload(file, 'commercial', commercial.id); e.target.value = '' }} />
+        {videoInput(`Subir video de ${commercial.name}`, 'commercial', commercial.id)}
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 12 }}>
           <button className="admin-button primary" disabled={busy || dirty || !state?.config.commercials?.find(c => c.id === commercial.id)?.url} onClick={() => void command({ action: 'scene', mode: 'video', mediaKind: 'commercial', commercialId: commercial.id })}>Reproducir comercial</button>
           <button className="admin-button" disabled={busy} onClick={() => { if (confirm(`¿Quitar ${commercial.name} de la lista?`)) setConfig({ ...config, commercials: config.commercials?.filter(c => c.id !== commercial.id) }) }}>Quitar de la lista</button>
