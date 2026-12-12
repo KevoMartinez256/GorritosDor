@@ -55,7 +55,9 @@ export default function Screen() {
     return () => { stopped = true; clearTimeout(timer); controller?.abort() }
   }, [])
   const category = payload?.category
-  const mode = (payload?.mode === 'video' || payload?.slides) && ended === payload.revision ? 'idle' : payload?.mode
+  const mode = payload && ended === payload.revision
+    ? payload.slides || (payload.mode === 'video' && payload.category && payload.results) ? 'results' : 'idle'
+    : payload?.mode
   const videoUrl = mode === 'idle' ? payload?.idleUrl : mode === 'video' ? payload?.videoUrl : ''
   const result = category ? tally(category, payload?.results?.counts ?? {}) : null
   const elapsed = revealClock.revision === payload?.revision ? revealClock.elapsed : 0

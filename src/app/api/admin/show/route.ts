@@ -148,7 +148,7 @@ export async function POST(request: Request) {
         payload.mediaTitle = body.mediaKind === 'thanks' ? 'Agradecimiento' : 'Nominados' 
       }
 
-      if (mode === 'results' || mode === 'winner') {
+      if (payload.slides || (mode === 'video' && body.mediaKind !== 'thanks') || mode === 'results' || mode === 'winner') {
 
         if (!snapshot || snapshot.categoryId !== current.id || body.newSnapshot === true) {
 

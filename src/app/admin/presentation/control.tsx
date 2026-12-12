@@ -145,7 +145,7 @@ export default function Control({ categories }: { categories: Category[] }) {
       <button className="admin-button" disabled={busy || !state} onClick={() => scene('category')}>02 · Mostrar categoría</button>
       {slides ? <button className="admin-button primary" disabled={busy || !state} onClick={() => void command({ action: 'scene', mode: 'category', mediaKind: 'slides', categoryId: category.id })}>03 · Presentar proyectos y creadores</button>
         : <button className="admin-button" disabled={busy || !state?.config.videos[category.id] || dirty} onClick={() => scene('video')}>03 · Reproducir nominados desde el inicio</button>}
-      <p>{slides ? 'Cada proyecto aparece durante 8 segundos. Al terminar vuelve al idle.' : 'Al terminar el video, la pantalla vuelve al idle automáticamente.'}</p>
+      <p>{slides ? 'Cada proyecto aparece durante 8 segundos. Al terminar pasa al 04 con las barras en 0 %. Pulsa 05 para revelar al ganador.' : 'Al terminar el video de nominados, la pantalla pasa al 04 con las barras en 0 %. Pulsa 05 para revelar al ganador.'}</p>
       <button className="admin-button primary" disabled={busy || !state} onClick={() => scene('results')}>04 · Mostrar porcentajes</button>
       <label style={{ display: 'flex', gap: 10, alignItems: 'center' }}><input style={{ width: 'auto' }} type="checkbox" checked={winnerConfirmed} onChange={e => setWinnerConfirmed(e.target.checked)} />Listo para revelar {category.name}</label>
       <button className="admin-button primary" disabled={busy || !state || !winnerConfirmed} onClick={() => scene('winner')}>05 · Revelar ganador</button>
