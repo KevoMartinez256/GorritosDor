@@ -4,6 +4,7 @@ export type ShowMode = 'idle' | 'category' | 'video' | 'results' | 'winner'
 export type ShowConfig = { idle: string; videos: Record<string, string>; volume?: number; muted?: boolean; thanks?: Record<string, string>; commercials?: { id: string; name: string; url: string }[] }
 export type ShowPayload = {
   revision: number
+  slides?: boolean
   mode: ShowMode
   idleUrl: string
   volume?: number

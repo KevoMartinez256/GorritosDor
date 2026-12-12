@@ -25,6 +25,7 @@ export default function Control({ categories }: { categories: Category[] }) {
   const [winnerConfirmed, setWinnerConfirmed] = useState(false)
   const [volume, setVolume] = useState(100)
   const category = categories[index]
+  const slides = /^(serie|evento)$/i.test(category?.name.trim() ?? '')
   const link = state && origin ? `${origin}/show#${state.token}` : ''
   const dirty = !!state && JSON.stringify(config) !== JSON.stringify(state.config)
   async function refresh() {
@@ -142,8 +143,9 @@ export default function Control({ categories }: { categories: Category[] }) {
       <p>La selección prepara la categoría. Los botones la muestran en OBS.</p>
       <button className="admin-button" disabled={busy || !state} onClick={() => scene('idle')}>01 · Idle / espera</button>
       <button className="admin-button" disabled={busy || !state} onClick={() => scene('category')}>02 · Mostrar categoría</button>
-      <button className="admin-button" disabled={busy || !state?.config.videos[category.id] || dirty} onClick={() => scene('video')}>03 · Reproducir nominados desde el inicio</button>
-      <p>Al terminar el video, la pantalla vuelve al idle automáticamente.</p>
+      {slides ? <button className="admin-button primary" disabled={busy || !state} onClick={() => void command({ action: 'scene', mode: 'category', mediaKind: 'slides', categoryId: category.id })}>03 · Presentar proyectos y creadores</button>
+        : <button className="admin-button" disabled={busy || !state?.config.videos[category.id] || dirty} onClick={() => scene('video')}>03 · Reproducir nominados desde el inicio</button>}
+      <p>{slides ? 'Cada proyecto aparece durante 8 segundos. Al terminar vuelve al idle.' : 'Al terminar el video, la pantalla vuelve al idle automáticamente.'}</p>
       <button className="admin-button primary" disabled={busy || !state} onClick={() => scene('results')}>04 · Mostrar porcentajes</button>
       <label style={{ display: 'flex', gap: 10, alignItems: 'center' }}><input style={{ width: 'auto' }} type="checkbox" checked={winnerConfirmed} onChange={e => setWinnerConfirmed(e.target.checked)} />Listo para revelar {category.name}</label>
       <button className="admin-button primary" disabled={busy || !state || !winnerConfirmed} onClick={() => scene('winner')}>05 · Revelar ganador</button>
@@ -165,8 +167,8 @@ export default function Control({ categories }: { categories: Category[] }) {
     <section className="admin-panel studio-settings" style={{ marginTop: 24 }}><h2>Videos de la premiación</h2><p>Sube MP4 o WebM de hasta {MAX_SHOW_VIDEO_MB} MB, según el límite de Storage. También puedes pegar un enlace de YouTube o una URL HTTPS directa.</p>
       <label>Idle general<input disabled={busy} value={config.idle} placeholder="Enlace de YouTube o https://…/idle.mp4" onChange={e => setConfig({ ...config, idle: e.target.value })} /></label>
       {videoInput('Subir idle', 'idle')}
-      <label>Video de {category.name}<input disabled={busy} value={config.videos[category.id] ?? ''} placeholder="Enlace de YouTube o https://…/nominados.mp4" onChange={e => setConfig({ ...config, videos: { ...config.videos, [category.id]: e.target.value } })} /></label>
-      {videoInput('Subir video de nominados', 'category')}
+      {!slides && <><label>Video de {category.name}<input disabled={busy} value={config.videos[category.id] ?? ''} placeholder="Enlace de YouTube o https://…/nominados.mp4" onChange={e => setConfig({ ...config, videos: { ...config.videos, [category.id]: e.target.value } })} /></label>
+      {videoInput('Subir video de nominados', 'category')}</>}
       <label>Agradecimiento de {category.name}<input disabled={busy} value={config.thanks?.[category.id] ?? ''} placeholder="Enlace de YouTube o https://…/agradecimiento.mp4" onChange={e => setConfig({ ...config, thanks: { ...config.thanks, [category.id]: e.target.value } })} /></label>
       {videoInput('Subir agradecimiento', 'thanks')}
       <p>Selecciona arriba la categoría del ganador ausente y guarda su video. Se reproduce únicamente al pulsar «Reproducir agradecimiento».</p>

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { tally } from '@/lib/admin-types'
 import type { ShowPayload } from '@/lib/show-types'
+import ProjectSlides from './project-slides'
 import Film from './media'
 import { REVEAL_MS, revealPercentage } from './reveal'
 
@@ -54,7 +55,7 @@ export default function Screen() {
     return () => { stopped = true; clearTimeout(timer); controller?.abort() }
   }, [])
   const category = payload?.category
-  const mode = payload?.mode === 'video' && ended === payload.revision ? 'idle' : payload?.mode
+  const mode = (payload?.mode === 'video' || payload?.slides) && ended === payload.revision ? 'idle' : payload?.mode
   const videoUrl = mode === 'idle' ? payload?.idleUrl : mode === 'video' ? payload?.videoUrl : ''
   const result = category ? tally(category, payload?.results?.counts ?? {}) : null
   const elapsed = revealClock.revision === payload?.revision ? revealClock.elapsed : 0
@@ -62,7 +63,8 @@ export default function Screen() {
   const revealed = mode === 'winner' && !revealing
   return <main className="show-screen">
     {notice && <div className="show-idle"><h1>Gorritos D’or</h1><p>{notice}</p></div>}
-    {payload && videoUrl ? <Film key={`${payload.revision}-${mode}-${videoUrl}`} url={videoUrl} loop={mode === 'idle'} muted={muted || (payload.muted ?? false)} volume={payload.volume ?? 100} preview={muted} start={payload.startedAt} offset={offset} onFinish={() => { if (mode === 'video') setEnded(payload.revision) }} /> : payload && <>
+    {payload?.slides && category && mode === 'category' ?
+      <ProjectSlides key={payload.revision} category={category} start={payload.startedAt} offset={offset} finish={() => setEnded(payload.revision)} /> : payload && videoUrl ? <Film key={`${payload.revision}-${mode}-${videoUrl}`} url={videoUrl} loop={mode === 'idle'} muted={muted || (payload.muted ?? false)} volume={payload.volume ?? 100} preview={muted} start={payload.startedAt} offset={offset} onFinish={() => { if (mode === 'video') setEnded(payload.revision) }} /> : payload && <>
       <header className="show-brand"><img src="/chaparritaspng.png" alt="Chaparritas" /><span>Gorritos D’or<small>AWARDS / 2026</small></span></header>
       {mode === 'idle' ? <div className="show-idle"><span className="show-kicker">LA COMUNIDAD ELIGE</span><h1>Gorritos D’or</h1><p>Una comunidad. Un año de momentos.</p><span className="show-spark">✦</span></div> : category && <section className={`show-content scene-${mode}`} key={`${payload.revision}-${mode}`}>
         <p className="show-kicker">{mode === 'category' ? 'EL TALENTO DE NUESTRA COMUNIDAD' : revealing ? '¿QUIÉN SE LLEVARÁ EL GORRITO?' : revealed ? !result?.total ? 'SIN RESULTADOS · SIN GANADOR' : result.leaders.length > 1 ? 'EMPATE' : payload.results?.closed ? 'EL GANADOR ES' : 'LÍDER PROVISIONAL' : 'TODO LISTO PARA LA REVELACIÓN'}</p>

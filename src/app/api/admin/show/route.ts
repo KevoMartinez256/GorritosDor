@@ -135,6 +135,10 @@ export async function POST(request: Request) {
       current.nominees.sort((a, b) => (a.ext?.position ?? 99) - (b.ext?.position ?? 99))
 
       payload.category = current
+      if (mode === 'category' && body.mediaKind === 'slides' && /^(serie|evento)$/i.test(current.name.trim())) {
+        payload.mediaTitle = 'Proyectos y creadores'
+        payload.slides = true
+      }
 
       if (mode === 'video') {
 

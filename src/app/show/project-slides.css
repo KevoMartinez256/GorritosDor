@@ -1,0 +1,12 @@
+.project-deck{position:absolute;inset:17% 7% 13%;display:grid;grid-template-columns:46% 48%;align-items:center;gap:6%;animation:project-enter .65s ease-out}
+.project-art{height:36vw;display:grid;place-items:center;background:#ffffff08;border:1px solid #eed5a045;border-radius:2vw;overflow:hidden}
+.project-art img{width:94%;height:34vw;object-fit:contain}
+.project-copy{color:#78d7d1;font:1.25vw Arial;letter-spacing:.25vw}
+.project-copy h1{font:5vw/1.04 Georgia;color:#eed5a0;letter-spacing:-.12vw;margin:1.6vw 0 3vw;text-wrap:balance}
+.project-copy strong{display:flex;align-items:center;gap:1.4vw;margin-top:1vw;color:#f1f4ee;font:2.1vw Arial;letter-spacing:0}
+.project-copy img{width:5.6vw;height:5.6vw;border-radius:50%;object-fit:cover;border:2px solid #eed5a080;background:#12313b}
+.project-copy img[src="/chaparritaspng.png"]{object-fit:contain;padding:.65vw;box-sizing:border-box}
+.project-steps{position:absolute;bottom:6%;left:40%;width:20%;display:flex;gap:.6vw}
+.project-steps span{height:.25vw;flex:1;background:#ffffff30;border-radius:1vw}
+.project-steps .current{background:#eed5a0}
+@keyframes project-enter{from{opacity:0;transform:translateY(1.3vw)}to{opacity:1;transform:none}}
