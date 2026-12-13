@@ -9,6 +9,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
   const supabase = createClientServer()
   const { data: { user } } = await supabase.auth.getUser()
   const { data: admin } = user ? await supabase.from('awards_admins').select('user_id').eq('user_id', user.id).maybeSingle() : { data: null }
+  const operator = user && !admin && (await supabase.rpc('can_operate_gala')).data === true
   const meta = user?.user_metadata ?? {}
   const name = String(meta.full_name ?? meta.name ?? meta.preferred_username ?? user?.email ?? 'Usuario')
   const avatar = typeof meta.avatar_url === 'string' ? meta.avatar_url : typeof meta.picture === 'string' ? meta.picture : null
@@ -49,6 +50,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
             </div>
             <div className="flex flex-wrap justify-center gap-3">
               <Link href="/vote/2026" className="rounded-xl bg-[#a100ff] px-6 py-3 font-semibold text-white transition-colors hover:bg-purple-500">Ir a votar</Link>
+              {operator && <Link href="/admin/presentation" className="rounded-xl border border-[#eed5a0]/50 bg-black/50 px-5 py-3 font-semibold text-[#eed5a0]">Presentación OBS</Link>}
               {admin && <Link href="/admin" className="rounded-xl border border-[#eed5a0]/50 bg-black/50 px-5 py-3 font-semibold text-[#eed5a0]">Administraci?n</Link>}
               <form action="/auth/logout" method="post">
                 <button className="rounded-xl bg-neutral-800 px-5 py-3 text-white transition-colors hover:bg-white/15">Salir</button>

@@ -1,7 +1,7 @@
 import { adminAccess } from '@/lib/admin'
 import { MAX_SHOW_VIDEO_BYTES, MAX_SHOW_VIDEO_MB } from '@/lib/show-media'
 export async function POST(request: Request) {
-  const { supabase, allowed, status } = await adminAccess()
+  const { supabase, allowed, status } = await adminAccess('obs')
   const headers = { 'Cache-Control': 'private, no-store' }
   if (!allowed) return Response.json({ error: 'Acceso no autorizado' }, { status, headers })
   const body = await request.json().catch(() => null)

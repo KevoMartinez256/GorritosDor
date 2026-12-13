@@ -2,8 +2,8 @@ import 'server-only'
 import { adminAccess } from './admin'
 import type { Category, Edition } from './admin-types'
 
-export async function adminData() {
-  const { supabase, allowed } = await adminAccess()
+export async function adminData(scope: 'admin' | 'obs' = 'admin') {
+  const { supabase, allowed } = await adminAccess(scope)
   if (!allowed) return null
   const { data: edition, error } = await supabase.from('editions').select('id,slug,title,starts_at,ends_at').eq('slug', '2026').single()
   if (error) throw new Error('No se pudo cargar la edición')

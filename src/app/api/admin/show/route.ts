@@ -26,7 +26,7 @@ function validUrl(value: unknown): value is string {
 
 export async function GET() {
 
-  const { supabase, allowed, status } = await adminAccess()
+  const { supabase, allowed, status, obsOnly } = await adminAccess('obs')
 
   if (!allowed) return reply({ error: 'Acceso no autorizado' }, status)
 
@@ -44,7 +44,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
 
-  const { supabase, allowed, status } = await adminAccess()
+  const { supabase, allowed, status, obsOnly } = await adminAccess('obs')
 
   if (!allowed) return reply({ error: 'Acceso no autorizado' }, status)
 
@@ -152,7 +152,7 @@ export async function POST(request: Request) {
 
         if (!snapshot || snapshot.categoryId !== current.id || body.newSnapshot === true) {
 
-          const { data: counts, error } = await supabase.rpc('admin_vote_results', { p_edition: edition.id })
+          const { data: counts, error } = obsOnly ? await supabase.rpc('gala_category_totals', { p_category: current.id }) : await supabase.rpc('admin_vote_results', { p_edition: edition.id })
 
           if (error) return reply({ error: 'No se pudo obtener el corte de votos. La escena sigue igual.' }, 503)
 
